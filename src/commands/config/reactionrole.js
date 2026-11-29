@@ -116,8 +116,8 @@ module.exports = {
 
     if (sub === 'add') {
       const role = interaction.options.getRole('role');
-      const parsed = parseEmoji(interaction.options.getString('emoji'));
-      if (!parsed) return interaction.reply({ embeds: [embeds.error('I could not read that emoji.')], ephemeral: true });
+      const parsed = reactionService.resolveEmoji(guild, interaction.options.getString('emoji'));
+      if (parsed.error) return interaction.reply({ embeds: [embeds.error(parsed.error)], ephemeral: true });
       if (role.managed || role.id === guild.id)
         return interaction.reply({ embeds: [embeds.error('Pick a normal, assignable role.')], ephemeral: true });
       const me = guild.members.me;
@@ -137,7 +137,8 @@ module.exports = {
       const res = await reactionService.syncPanel(client, guild, updated);
       client.reactionroles.save();
       if (res.error) return interaction.reply({ embeds: [embeds.error(res.error)], ephemeral: true });
-      return interaction.reply({ embeds: [embeds.success(`${parsed.emoji} now grants ${role} on panel \`${panelId}\`.`)], ephemeral: true });
+      const warn = res.warnings?.length ? `\n\n⚠️ ${res.warnings.join('\n⚠️ ')}` : '';
+      return interaction.reply({ embeds: [embeds.success(`${parsed.emoji} now grants ${role} on panel \`${panelId}\`.${warn}`)], ephemeral: true });
     }
 
     if (sub === 'remove') {

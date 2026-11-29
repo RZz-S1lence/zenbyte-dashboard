@@ -2962,9 +2962,15 @@ async function rrCreate() {
     if (!payload.messageId) return setStatus(msg, 'err', tA('rr.needMsgId', 'Enter the message ID.'));
   }
   try {
-    await api('POST', `/api/guild/${state.guildId}/reactionroles`, payload);
+    const res = await api('POST', `/api/guild/${state.guildId}/reactionroles`, payload);
     await loadReactionRoles();
+    rrShowWarnings(res);
   } catch (e) { setStatus(document.getElementById('rr-new-msg'), 'err', e.message); }
+}
+
+// The panel was saved but some reactions couldn't be added (permissions, foreign emoji).
+function rrShowWarnings(res) {
+  if (res?.warnings?.length) showToast(res.warnings.map(esc).join('<br>'), 'err');
 }
 
 async function rrSave(id) {
@@ -2982,9 +2988,10 @@ async function rrSave(id) {
     payload.color = document.getElementById(`rr-${id}-color`).value;
   }
   try {
-    await api('PUT', `/api/guild/${state.guildId}/reactionroles/${id}`, payload);
+    const res = await api('PUT', `/api/guild/${state.guildId}/reactionroles/${id}`, payload);
     setStatus(msg, 'ok', t('common.saved', 'Saved!'));
     await loadReactionRoles();
+    rrShowWarnings(res);
   } catch (e) { setStatus(msg, 'err', e.message); }
 }
 

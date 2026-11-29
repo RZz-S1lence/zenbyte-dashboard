@@ -628,14 +628,17 @@ module.exports = function startDashboard(client) {
 
   // ── Reaction roles ────────────────────────────
   // Turns incoming [{ emoji, roleId }] into validated mapping objects.
-  const buildMappings = raw => (Array.isArray(raw) ? raw : [])
-    .map(m => {
-      const parsed = rrParseEmoji(m?.emoji);
-      if (!parsed || !/^\d{16,20}$/.test(m?.roleId || '')) return null;
-      return { ...parsed, roleId: m.roleId };
-    })
-    .filter(Boolean)
-    .slice(0, 20);
+  // Resolves every emoji against the guild. Returns { mappings } or { error }.
+  const buildMappings = (guild, raw) => {
+    const mappings = [];
+    for (const m of (Array.isArray(raw) ? raw : []).slice(0, 20)) {
+      if (!/^\d{16,20}$/.test(m?.roleId || '')) continue;
+      const parsed = reactionRoleService.resolveEmoji(guild, m?.emoji);
+      if (parsed.error) return { error: parsed.error };
+      mappings.push({ ...parsed, roleId: m.roleId });
+    }
+    return { mappings };
+  };
 
   app.get('/api/guild/:id/reactionroles', requireAuth, guildGuard, (req, res) => {
     res.json({ menus: client.reactionroles.listMenus(req.params.id), modes: RR_MODES });
@@ -649,7 +652,9 @@ module.exports = function startDashboard(client) {
 
     const panelBlk = limitBlock(guild.id, 'reactionPanels', client.reactionroles.listMenus(guild.id).length + 1);
     if (panelBlk) return res.status(panelBlk.status).json(panelBlk.body);
-    const mapBlk = limitBlock(guild.id, 'reactionMappings', buildMappings(b.mappings).length);
+    const built = buildMappings(guild, b.mappings);
+    if (built.error) return res.status(400).json({ error: built.error });
+    const mapBlk = limitBlock(guild.id, 'reactionMappings', built.mappings.length);
     if (mapBlk) return res.status(mapBlk.status).json(mapBlk.body);
 
     const managed = b.managed !== false;
@@ -662,12 +667,12 @@ module.exports = function startDashboard(client) {
     const menu = client.reactionroles.createMenu(guild.id, {
       channelId: b.channelId, messageId: managed ? null : b.messageId, mode: b.mode, managed,
       embed: b.embed, title: b.title, description: b.description, color: b.color,
-      mappings: buildMappings(b.mappings)
+      mappings: built.mappings
     });
     const result = await reactionRoleService.syncPanel(client, guild, menu);
     client.reactionroles.save();
     if (result.error) return res.status(400).json({ error: result.error });
-    res.json({ success: true, menu });
+    res.json({ success: true, menu, warnings: result.warnings || [] });
   });
 
   app.put('/api/guild/:id/reactionroles/:menuId', requireAuth, guildGuard, async (req, res) => {
@@ -676,17 +681,19 @@ module.exports = function startDashboard(client) {
     const existing = client.reactionroles.getMenu(guild.id, req.params.menuId);
     if (!existing) return res.status(404).json({ error: 'Panel not found' });
     const b = req.body || {};
-    const mapBlk = limitBlock(guild.id, 'reactionMappings', buildMappings(b.mappings).length);
+    const built = buildMappings(guild, b.mappings);
+    if (built.error) return res.status(400).json({ error: built.error });
+    const mapBlk = limitBlock(guild.id, 'reactionMappings', built.mappings.length);
     if (mapBlk) return res.status(mapBlk.status).json(mapBlk.body);
 
     const menu = client.reactionroles.updateMenu(guild.id, req.params.menuId, {
       mode: b.mode, embed: b.embed, title: b.title, description: b.description, color: b.color,
-      mappings: buildMappings(b.mappings)
+      mappings: built.mappings
     });
     const result = await reactionRoleService.syncPanel(client, guild, menu);
     client.reactionroles.save();
     if (result.error) return res.status(400).json({ error: result.error });
-    res.json({ success: true, menu });
+    res.json({ success: true, menu, warnings: result.warnings || [] });
   });
 
   app.delete('/api/guild/:id/reactionroles/:menuId', requireAuth, guildGuard, async (req, res) => {

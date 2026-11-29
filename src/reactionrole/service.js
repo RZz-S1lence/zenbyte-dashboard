@@ -1,5 +1,29 @@
+const { PermissionFlagsBits } = require('discord.js');
 const logger = require('../utils/logger');
-const { reactArg, emojiMatches, DEFAULT_COLOR } = require('./config');
+const { reactArg, emojiMatches, parseEmoji, DEFAULT_COLOR } = require('./config');
+
+// Real unicode emoji (incl. flags and keycaps like 1️⃣).
+const UNICODE_EMOJI = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[#*0-9]\uFE0F?\u20E3)/u;
+
+// Turns what the user typed into something the bot can actually react with.
+// Accepts a unicode emoji, a custom emoji tag (<:name:id>), a server emoji
+// name (:name: or name) or a server emoji ID. Returns the parsed emoji or
+// { error } with a readable reason.
+function resolveEmoji(guild, input) {
+  const raw = typeof input === 'string' ? input.trim() : '';
+  if (!raw) return { error: 'An emoji is missing.' };
+  const parsed = parseEmoji(raw);
+  if (parsed.id) return parsed;
+
+  // Server emoji by ID or by name (":name:" or "name").
+  const byId = /^\d{16,20}$/.test(raw) ? guild.emojis.cache.get(raw) : null;
+  const name = raw.replace(/^:|:$/g, '').toLowerCase();
+  const found = byId || guild.emojis.cache.find(e => e.name?.toLowerCase() === name);
+  if (found) return { emoji: found.toString(), id: found.id, name: found.name, animated: !!found.animated };
+
+  if (UNICODE_EMOJI.test(raw)) return parsed;
+  return { error: `"${raw}" is not an emoji I can use. Paste the emoji itself (Win + . opens the emoji picker) or use an emoji from this server.` };
+}
 
 // Builds the message payload for a bot-managed panel (embed or plain text).
 function buildPanel(menu, guild) {
@@ -50,16 +74,31 @@ async function syncPanel(client, guild, menu) {
 
   if (!message) return { error: 'I could not post the panel. Check that I can send messages in that channel.' };
 
-  // Add any missing reactions in order.
-  for (const m of menu.mappings) {
-    const has = message.reactions.cache.some(r => emojiMatches(m, r.emoji));
-    if (!has) {
+  // The bot reacts with every configured emoji so members can just click them.
+  // Only counts reactions that are the bot's own (r.me), otherwise a member's
+  // reaction would make the bot skip that emoji.
+  const warnings = [];
+  const perms = channel.permissionsFor(guild.members.me);
+  const missing = [];
+  if (perms && !perms.has(PermissionFlagsBits.AddReactions)) missing.push('Add Reactions');
+  if (perms && !perms.has(PermissionFlagsBits.ReadMessageHistory)) missing.push('Read Message History');
+  if (missing.length) {
+    warnings.push(`I can't add the reactions in ${channel} because I'm missing: ${missing.join(', ')}.`);
+  } else {
+    for (const m of menu.mappings) {
+      const has = message.reactions.cache.some(r => r.me && emojiMatches(m, r.emoji));
+      if (has) continue;
       try { await message.react(reactArg(m)); }
-      catch (e) { logger.debug?.(`RR react failed for ${m.emoji}: ${e.message}`); }
+      catch (e) {
+        logger.debug?.(`RR react failed for ${m.emoji}: ${e.message}`);
+        warnings.push(e.code === 10014
+          ? `${m.emoji} could not be added. It's from a server I'm not in or it was deleted.`
+          : `${m.emoji} could not be added: ${e.message}`);
+      }
     }
   }
 
-  return { message };
+  return { message, warnings };
 }
 
 // Removes the bot's reaction for a mapping that was just deleted (best effort).
@@ -124,4 +163,4 @@ async function handleReaction(client, reaction, user, added) {
   }
 }
 
-module.exports = { buildPanel, syncPanel, removeReaction, handleReaction };
+module.exports = { resolveEmoji, buildPanel, syncPanel, removeReaction, handleReaction };
