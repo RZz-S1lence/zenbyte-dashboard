@@ -4291,11 +4291,11 @@ const I18N_LH = {
 for (const [lang, dict] of Object.entries(I18N_LH)) Object.assign(I18N[lang] = I18N[lang] || {}, dict);
 
 const I18N_RF = {
- en: { 'refresh.title': 'Refresh server data', 'refresh.done': 'Server data refreshed', 'refresh.fail': 'Refresh failed' },
- de: { 'refresh.title': 'Serverdaten aktualisieren', 'refresh.done': 'Serverdaten aktualisiert', 'refresh.fail': 'Aktualisieren fehlgeschlagen' },
- fr: { 'refresh.title': 'Actualiser les données du serveur', 'refresh.done': 'Données du serveur actualisées', 'refresh.fail': "Échec de l'actualisation" },
- ru: { 'refresh.title': 'Обновить данные сервера', 'refresh.done': 'Данные сервера обновлены', 'refresh.fail': 'Не удалось обновить' },
- es: { 'refresh.title': 'Actualizar datos del servidor', 'refresh.done': 'Datos del servidor actualizados', 'refresh.fail': 'No se pudo actualizar' }
+ en: { 'gate.premLimit': 'Premium limit', 'refresh.title': 'Refresh server data', 'refresh.done': 'Server data refreshed', 'refresh.fail': 'Refresh failed' },
+ de: { 'gate.premLimit': 'Premium-Limit', 'refresh.title': 'Serverdaten aktualisieren', 'refresh.done': 'Serverdaten aktualisiert', 'refresh.fail': 'Aktualisieren fehlgeschlagen' },
+ fr: { 'gate.premLimit': 'Limite Premium', 'refresh.title': 'Actualiser les données du serveur', 'refresh.done': 'Données du serveur actualisées', 'refresh.fail': "Échec de l'actualisation" },
+ ru: { 'gate.premLimit': 'Лимит Premium', 'refresh.title': 'Обновить данные сервера', 'refresh.done': 'Данные сервера обновлены', 'refresh.fail': 'Не удалось обновить' },
+ es: { 'gate.premLimit': 'Límite Premium', 'refresh.title': 'Actualizar datos del servidor', 'refresh.done': 'Datos del servidor actualizados', 'refresh.fail': 'No se pudo actualizar' }
 };
 for (const [lang, dict] of Object.entries(I18N_RF)) Object.assign(I18N[lang] = I18N[lang] || {}, dict);
 

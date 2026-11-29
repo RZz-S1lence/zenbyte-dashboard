@@ -902,3 +902,6 @@ button .ic, .btn .ic, .apps-tab .ic, .mc-act .ic, .cmd-cat-btn .ic { margin-righ
   position: sticky; top: 0; z-index: 50; flex-shrink: 0;
   background: var(--sidebar); box-shadow: 0 6px 12px -8px rgba(0,0,0,.6);
 }
+
+/* Count badge shown instead of "x/y used" on Premium servers */
+.premium-chip.premium-count { font-size: 12px; padding: 3px 9px; font-variant-numeric: tabular-nums; vertical-align: middle; }

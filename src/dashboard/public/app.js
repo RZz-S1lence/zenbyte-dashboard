@@ -112,6 +112,11 @@ function premiumChip(label = 'Premium') {
   return `<span class="premium-chip" title="${t('gate.feature', 'Premium feature')}">${svg('gem')}${label}</span>`;
 }
 
+// Premium servers: just one purple badge with the count, e.g. [gem 7/20].
+function premiumCount(count, cap) {
+  return `<span class="premium-chip premium-count" title="${t('gate.premLimit', 'Premium limit')}">${svg('gem')}${count}/${cap}</span>`;
+}
+
 // Generic gate for a counted list feature in the current guild. `feature` is a
 // key from the limits map (e.g. 'memberCounters'). Returns the effective cap,
 // whether we're at it, and a ready-to-render limit hint with a Premium chip.
@@ -122,7 +127,7 @@ function premiumGate(feature, count) {
   const cap = isPrem ? lim.premium : lim.free;
   const used = t('gate.used', '<b>{c}</b>/<b>{cap}</b> used', { c: count, cap });
   const hint = isPrem
-    ? `<span class="hint">${tx('gate.premHint', '{used} · {chip} up to {p}.', { vars: { used, chip: premiumChip(), p: lim.premium } })}</span>`
+    ? premiumCount(count, cap)
     : `<span class="hint">${tx('gate.freeHint', '{used} · Free up to <b>{f}</b> · {chip} up to <b>{p}</b>.', { vars: { used, chip: premiumChip(), f: lim.free, p: lim.premium } })}</span>`;
   return { atCap: count >= cap, isPrem, cap, hint, free: lim.free, premium: lim.premium };
 }
@@ -1588,7 +1593,7 @@ function amFilterCard(meta) {
     const cap = state.automodMeta.wordCap;
     const wl = state.automodMeta.wordLists;
     extra = `
-      <div class="form-row"><label>${tt('am.words', 'Blocked words')} <span class="hint" id="am-words-count">${f.words.length}/${cap}</span></label>
+      <div class="form-row"><label>${tt('am.words', 'Blocked words')} <span class="${state.automodPrem ? 'premium-chip premium-count' : 'hint'}" id="am-words-count"></span></label>
         <textarea id="am-words-list" rows="5" placeholder="${tA('am.wordsPh', 'One word or phrase per line')}" oninput="amWordCount()">${esc(f.words.join('\n'))}</textarea>
         <span class="hint">${tx('am.wordsHint', 'Not case sensitive. Simple tricks like 4 for a or 0 for o are caught automatically. Free servers: up to {f} words, {chip} up to {p}.', { vars: { f: '150', p: '1000', chip: premiumChip() } })}</span></div>
       <label class="sec-switch"><input type="checkbox" id="am-words-whole" ${chk(f.wholeWord)}><span>${tt('am.wholeWord', 'Only match whole words (recommended)')}</span></label>
@@ -1680,6 +1685,7 @@ function renderAutoMod() {
   fillSelect('am-log', state.guildData.textChannels, c.logChannelId, n => `#${n.name}`);
   msInit('am-exroles', roleItems(), c.exemptRoleIds);
   msInit('am-exch', channelItems(), c.exemptChannelIds);
+  if (document.getElementById('am-words-list')) amWordCount();
   if (prem) for (const meta of state.automodMeta.filters) {
     msInit(`am-${meta.key}-exr`, roleItems(), c.filters[meta.key].exemptRoleIds);
     msInit(`am-${meta.key}-exc`, channelItems(), c.filters[meta.key].exemptChannelIds);
@@ -1696,7 +1702,7 @@ function renderAutoMod() {
 function amWordCount() {
   const n = new Set(amLines(document.getElementById('am-words-list').value).map(w => w.toLowerCase())).size;
   const el = document.getElementById('am-words-count');
-  el.textContent = `${n}/${state.automodMeta.wordCap}`;
+  el.innerHTML = (el.classList.contains('premium-count') ? svg('gem') : '') + `${n}/${state.automodMeta.wordCap}`;
   el.style.color = n > state.automodMeta.wordCap ? 'var(--red)' : '';
 }
 
@@ -2104,7 +2110,7 @@ function pollOptionsArea() {
     ? `<button class="btn btn-secondary btn-locked" onclick="pollPremiumNudge()" title="${t('gate.feature', 'Premium feature')}">${svg('gem')} ${tt('poll.addOptionLocked', 'Add Option')} · Premium</button>`
     : `<button class="btn btn-secondary" onclick="pollAddOption()" ${atCap ? 'disabled' : ''}>${tt('poll.addOption', '+ Add Option')}</button>`;
   const hint = isPrem
-    ? `<span class="hint">${tx('poll.premUpTo', '{chip} up to {p} options.', { vars: { chip: premiumChip(), p: lim.premium } })}</span>`
+    ? premiumCount(state.pollOptions.length, lim.premium)
     : `<span class="hint">${tx('poll.freeUpTo', 'Free: up to <b>{f}</b> options · {chip} up to <b>{p}</b>.', { vars: { chip: premiumChip(), f: lim.free, p: lim.premium } })}</span>`;
   return `<div id="poll-options">${pollOptionRows()}</div>
     <div class="poll-opt-actions" style="margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">${addBtn}${hint}</div>`;
