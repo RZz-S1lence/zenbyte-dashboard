@@ -111,12 +111,40 @@ async function removeReaction(client, guild, menu, mapping) {
   if (reaction) await reaction.remove().catch(() => {});
 }
 
-// Core add/remove logic, shared by the reaction add and remove events.
-async function handleReaction(client, reaction, user, added) {
-  if (user.bot) return;
+// Reaction events for the same member on the same panel run one after another.
+// Without this, fast clicking in unique mode let two handlers overlap and undo
+// each other (role removed but reaction left, or the other way round).
+const queues = new Map(); // `${messageId}:${userId}` -> Promise
+// Reactions the bot removes itself during unique cleanup. Their remove events
+// are ignored, the roles were already handled.
+const selfRemoved = new Set(); // `${messageId}:${userId}:${emojiKey}`
+const emojiKey = e => e.id || e.name;
+// Last emoji each member clicked per panel, set the moment the event arrives.
+// In unique mode an older click that is still queued gets skipped, and the
+// cleanup never removes the reaction of the newest click.
+const latestPick = new Map(); // `${messageId}:${userId}` -> emojiKey
+
+function handleReaction(client, reaction, user, added) {
+  if (user.bot) return Promise.resolve();
+  const key = `${reaction.message.id}:${user.id}`;
+  if (added) latestPick.set(key, emojiKey(reaction.emoji));
+  const prev = queues.get(key) || Promise.resolve();
+  const run = prev.then(() => processReaction(client, reaction, user, added))
+    .catch(e => logger.debug?.(`RR handler failed: ${e.message}`));
+  queues.set(key, run);
+  run.then(() => { if (queues.get(key) === run) { queues.delete(key); latestPick.delete(key); } });
+  return run;
+}
+
+async function processReaction(client, reaction, user, added) {
   const message = reaction.message;
   const guild = message.guild;
   if (!guild) return;
+
+  if (!added) {
+    const k = `${message.id}:${user.id}:${emojiKey(reaction.emoji)}`;
+    if (selfRemoved.delete(k)) return;
+  }
 
   const menu = client.reactionroles.findByMessage(guild.id, message.id);
   if (!menu) return;
@@ -142,24 +170,44 @@ async function handleReaction(client, reaction, user, added) {
   const revoke = (!added && (menu.mode === 'normal' || menu.mode === 'unique'))
               || (added  && menu.mode === 'reversed');
 
+  // Unique mode: swap to the new role in one request so the member never ends
+  // up with two colors or none.
+  if (added && grant && menu.mode === 'unique') {
+    const pickKey = `${message.id}:${user.id}`;
+    const latest = latestPick.get(pickKey);
+    if (latest && latest !== emojiKey(reaction.emoji)) return; // a newer click is queued, that one wins
+    const otherRoleIds = new Set(menu.mappings.filter(o => o.roleId !== mapping.roleId).map(o => o.roleId));
+    const hadOthers = member.roles.cache.filter(r => otherRoleIds.has(r.id));
+    const next = member.roles.cache.filter(r => !otherRoleIds.has(r.id) && r.id !== guild.id).map(r => r.id);
+    if (!next.includes(role.id)) next.push(role.id);
+    try {
+      if (hadOthers.size || !member.roles.cache.has(role.id)) await member.roles.set(next, 'Reaction role (unique)');
+    } catch (e) {
+      logger.debug?.(`RR unique swap failed for ${member.user.tag}: ${e.message}`);
+      return;
+    }
+
+    // Take back only the reactions the member actually has (cached reactors or a
+    // role from that emoji), instead of calling the API for every emoji.
+    for (const other of menu.mappings) {
+      if (other === mapping || other.roleId === mapping.roleId) continue;
+      const r = message.reactions.cache.find(x => emojiMatches(other, x.emoji));
+      if (!r || emojiKey(r.emoji) === latestPick.get(pickKey)) continue;
+      const reacted = r.users.cache.has(user.id) || hadOthers.has(other.roleId);
+      if (!reacted) continue;
+      const k = `${message.id}:${user.id}:${emojiKey(r.emoji)}`;
+      selfRemoved.add(k);
+      setTimeout(() => selfRemoved.delete(k), 15000);
+      await r.users.remove(user.id).catch(() => selfRemoved.delete(k));
+    }
+    return;
+  }
+
   try {
     if (grant && !member.roles.cache.has(role.id)) await member.roles.add(role, 'Reaction role');
     if (revoke && member.roles.cache.has(role.id)) await member.roles.remove(role, 'Reaction role');
   } catch (e) {
     logger.debug?.(`RR role change failed for ${member.user.tag}: ${e.message}`);
-  }
-
-  // Unique mode: when a role is granted, clear the member's other roles and
-  // reactions from this same panel so only one stays selected.
-  if (added && grant && menu.mode === 'unique') {
-    for (const other of menu.mappings) {
-      if (other === mapping || other.roleId === mapping.roleId) continue;
-      const otherRole = guild.roles.cache.get(other.roleId);
-      if (otherRole && member.roles.cache.has(otherRole.id))
-        await member.roles.remove(otherRole, 'Reaction role (unique)').catch(() => {});
-      const otherReaction = message.reactions.cache.find(r => emojiMatches(other, r.emoji));
-      if (otherReaction) await otherReaction.users.remove(user.id).catch(() => {});
-    }
   }
 }
 
