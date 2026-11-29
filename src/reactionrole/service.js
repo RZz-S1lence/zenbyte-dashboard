@@ -82,6 +82,8 @@ async function syncPanel(client, guild, menu) {
   const missing = [];
   if (perms && !perms.has(PermissionFlagsBits.AddReactions)) missing.push('Add Reactions');
   if (perms && !perms.has(PermissionFlagsBits.ReadMessageHistory)) missing.push('Read Message History');
+  if (perms && !perms.has(PermissionFlagsBits.ManageMessages))
+    warnings.push(`I'm missing Manage Messages in ${channel}, so I can't remove reactions that aren't part of the panel${menu.mode === 'unique' ? ' or swap reactions in unique mode' : ''}.`);
   if (missing.length) {
     warnings.push(`I can't add the reactions in ${channel} because I'm missing: ${missing.join(', ')}.`);
   } else {
@@ -150,7 +152,12 @@ async function processReaction(client, reaction, user, added) {
   if (!menu) return;
 
   const mapping = menu.mappings.find(m => emojiMatches(m, reaction.emoji));
-  if (!mapping) return;
+  if (!mapping) {
+    // Emoji that isn't on the panel: take it off again so the panel stays clean.
+    // Needs Manage Messages in that channel.
+    if (added) await reaction.users.remove(user.id).catch(e => logger.debug?.(`RR could not remove foreign reaction: ${e.message}`));
+    return;
+  }
 
   const member = await guild.members.fetch(user.id).catch(() => null);
   if (!member) return;

@@ -2829,14 +2829,26 @@ function rrModeOpts(sel) {
 function rrMapRow(menuId, m) {
   return `
     <div class="rr-map-row lv-row">
-      <input class="rr-emoji" placeholder="${tA('rr.or_custom', "👍 or :custom:")}" value="${esc(m?.emoji || '')}" style="width:140px">
+      <input type="text" class="rr-emoji" placeholder="${tA('rr.or_custom', "👍 or :custom:")}" value="${esc(m?.emoji || '')}" style="width:140px">
       <span>→</span>
       <select class="rr-role">${lvRoleOpts(m?.roleId || '')}</select>
       <button class="btn btn-secondary lv-del" onclick="rrDelMap(this)">${svg('x')}</button>
     </div>`;
 }
-function rrDelMap(btn) { btn.closest('.rr-map-row')?.remove(); markDirty(); }
-function rrMapHint() { return premiumGate('reactionMappings', 0).hint; }
+function rrDelMap(btn) {
+  const box = btn.closest('[id$="-maps"]');
+  btn.closest('.rr-map-row')?.remove();
+  if (box) rrUpdateHint(box.id);
+  markDirty();
+}
+// "x/20 used" counter under a panel's pairs. Counts the rows in the editor.
+function rrMapHint(containerId, count) {
+  return `<span id="${containerId}-hint">${premiumGate('reactionMappings', count).hint}</span>`;
+}
+function rrUpdateHint(containerId) {
+  const el = document.getElementById(`${containerId}-hint`);
+  if (el) el.innerHTML = premiumGate('reactionMappings', document.querySelectorAll(`#${containerId} .rr-map-row`).length).hint;
+}
 function rrAddMap(containerId) {
   const gate = premiumGate('reactionMappings', document.querySelectorAll(`#${containerId} .rr-map-row`).length);
   if (gate.atCap) {
@@ -2845,6 +2857,7 @@ function rrAddMap(containerId) {
     return;
   }
   document.getElementById(containerId).insertAdjacentHTML('beforeend', rrMapRow(containerId.replace(/^rr-|-maps$/g, '')));
+  rrUpdateHint(containerId);
 }
 function rrCollectMaps(containerId) {
   return [...document.querySelectorAll(`#${containerId} .rr-map-row`)].map(r => ({
@@ -2863,6 +2876,7 @@ function rrMenuCard(menu) {
   const colorField = menu.managed
     ? `<div class="form-row"><label>${tt('rr.color', "Color")}</label><div class="color-row"><input type="color" id="rr-${menu.id}-color" value="${menu.color}"></div></div>` : '<div></div>';
   const rows = menu.mappings.map(m => rrMapRow(menu.id, m)).join('') || rrMapRow(menu.id);
+  const rowCount = menu.mappings.length || 1;
 
   return `
     <div class="card">
@@ -2876,7 +2890,7 @@ function rrMenuCard(menu) {
       <div class="form-row"><label>${tt('rr.emoji_role_pairs', "Emoji → Role pairs")}</label>
         <div id="rr-${menu.id}-maps">${rows}</div>
         <div style="margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <button class="btn btn-secondary" onclick="rrAddMap('rr-${menu.id}-maps')">${tt('rr.add_pair', "+ Add pair")}</button>${rrMapHint()}
+          <button class="btn btn-secondary" onclick="rrAddMap('rr-${menu.id}-maps')">${tt('rr.add_pair', "+ Add pair")}</button>${rrMapHint(`rr-${menu.id}-maps`, rowCount)}
         </div>
         <span class="hint" style="display:block;margin-top:6px">${tx('rr.emojiHint', 'Use a normal emoji or a custom one from this server (type <code>:name:</code> and pick it, then copy it here).')}</span>
       </div>
@@ -2924,7 +2938,7 @@ function renderReactionRoles() {
       <div class="form-row"><label>${tt('rr.emoji_role_pairs', "Emoji → Role pairs")}</label>
         <div id="rr-new-maps">${rrMapRow('new')}</div>
         <div style="margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <button class="btn btn-secondary" onclick="rrAddMap('rr-new-maps')">${tt('rr.add_pair', "+ Add pair")}</button>${rrMapHint()}
+          <button class="btn btn-secondary" onclick="rrAddMap('rr-new-maps')">${tt('rr.add_pair', "+ Add pair")}</button>${rrMapHint('rr-new-maps', 1)}
         </div>
       </div>
       <div class="btn-row" style="margin-top:14px;align-items:center">
