@@ -18,6 +18,7 @@ const CATEGORIES = [
   { key: 'Activity',     blurb: 'Track member activity and view leaderboards.' },
   { key: 'Polls',        blurb: 'Build and manage polls.' },
   { key: 'Social',       blurb: 'Live and post notifications for creators.' },
+  { key: 'Utility',      blurb: 'Info about members and the server.' },
   { key: 'System',       blurb: 'Bot info and utilities.' }
 ];
 const META = Object.fromEntries(CATEGORIES.map(c => [c.key, c]));
