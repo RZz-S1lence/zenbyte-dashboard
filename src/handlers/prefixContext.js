@@ -115,6 +115,7 @@ async function buildPrefixContext(message, command, args, client) {
     guildId:    guild.id,
     channel:    message.channel,
     channelId:  message.channel.id,
+    message,
     user:       message.author,
     member:     message.member,
     options,

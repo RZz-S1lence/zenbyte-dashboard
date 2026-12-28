@@ -45,6 +45,7 @@ module.exports = {
 
       try {
         await command.execute(interaction, client);
+        client.worklog.recordCommand(interaction.guildId, interaction.user.id, command, interaction.options);
         logger.debug(`/${interaction.commandName} used by ${interaction.user.tag}`);
       } catch (e) {
         logger.error(`/${interaction.commandName} failed:`, e);

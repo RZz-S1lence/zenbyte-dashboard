@@ -72,6 +72,7 @@ module.exports = {
 
     try {
       await command.execute(ctx, client);
+      client.worklog.recordCommand(message.guild.id, message.author.id, command, ctx.options);
       logger.debug(`${prefix}${name} used by ${message.author.tag}`);
     } catch (e) {
       logger.error(`${prefix}${name} failed:`, e);
