@@ -760,7 +760,7 @@ module.exports = function startDashboard(client) {
     res.json({
       ...out,
       retentionDays: logHistory.RETENTION_DAYS,
-      types: [...LOG_TYPES.map(t => ({ key: t.key, label: t.label, group: t.group })), { key: 'automod', label: 'AutoMod', group: 'AutoMod' }]
+      types: [...LOG_TYPES.map(t => ({ key: t.key, label: t.label, group: t.group })), { key: 'automod', label: 'AutoMod', group: 'AutoMod' }, { key: 'honeypot', label: 'Honeypot', group: 'AutoMod' }]
     });
   });
 

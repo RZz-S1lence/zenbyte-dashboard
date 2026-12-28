@@ -6,6 +6,7 @@ const embeds = require('../utils/embeds');
 const logger = require('../utils/logger');
 const { buildPrefixContext, PrefixUsageError } = require('../handlers/prefixContext');
 const autoresponse = require('../autoresponse/service');
+const honeypot = require('../honeypot/service');
 const { prefixEnabled } = require('../config');
 
 let warnedNoContent = false;
@@ -14,6 +15,7 @@ module.exports = {
   name: Events.MessageCreate,
   async execute(client, message) {
     if (message.author.bot || !message.inGuild()) return;
+    if (honeypot.covers(client, message)) return; // no commands or auto responses in the trap
 
     // Auto responses run on every message, independent of the prefix system.
     try { await autoresponse.handleMessage(client, message); }

@@ -11,7 +11,7 @@ const DASHBOARD_URL = (dashboard.url || 'https://zenbyte-dashboard.de').replace(
 // menu. Kept emoji-free to match the rest of the product's clean, professional look.
 const CATEGORIES = [
   { key: 'Moderation',   blurb: 'Warn, ban, mute and keep your server in order.' },
-  { key: 'Security',     blurb: 'Anti-nuke, verification and alt detection.' },
+  { key: 'Security',     blurb: 'Anti-nuke, honeypot, verification and alt detection.' },
   { key: 'Config',       blurb: 'Set up logging, tickets and moderators.' },
   { key: 'Applications', blurb: 'Member application forms and staff review.' },
   { key: 'Leveling',     blurb: 'XP, levels and rank cards.' },

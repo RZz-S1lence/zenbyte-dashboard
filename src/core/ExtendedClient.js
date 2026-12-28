@@ -13,6 +13,7 @@ const { ApplicationStore } = require('../applications/store');
 const { MemberCounterStore } = require('../membercounter/store');
 const { AutoModStore } = require('../automod/store');
 const { WorklogStore } = require('../worklog/store');
+const { HoneypotStore } = require('../honeypot/store');
 const { getPremiumStore } = require('../premium');
 const loadCommands = require('./loadCommands');
 const loadEvents = require('./loadEvents');
@@ -39,6 +40,7 @@ class ExtendedClient extends Client {
     this.memberCounters = new MemberCounterStore();
     this.automod        = new AutoModStore();
     this.worklog        = new WorklogStore();
+    this.honeypot       = new HoneypotStore();
     this.premium        = getPremiumStore();
 
     // Backwards-compatible aliases so the dashboard layer can read/write through
