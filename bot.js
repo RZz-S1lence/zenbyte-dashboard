@@ -10,7 +10,7 @@ startDashboard(client);
 process.on('unhandledRejection', err => logger.error('Unhandled promise rejection:', err));
 process.on('uncaughtException',  err => logger.error('Uncaught exception:', err));
 for (const sig of ['SIGINT', 'SIGTERM']) {
-  process.on(sig, () => { try { client.levels.flush(); client.activity.flush(); client.altdetect.flush(); client.polls.flush(); client.social.flush(); } catch {} process.exit(0); });
+  process.on(sig, () => { try { client.levels.flush(); client.activity.flush(); client.altdetect.flush(); client.polls.flush(); } catch {} process.exit(0); });
 }
 client.on('error', err => logger.error('Client error:', err));
 client.on('shardError', err => logger.error('Shard error:', err));

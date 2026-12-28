@@ -5,7 +5,6 @@ const deployCommands = require('../core/deploy');
 const leveling = require('../leveling/service');
 const activity = require('../activity/service');
 const polls = require('../polls/service');
-const social = require('../social/service');
 const memberCounter = require('../membercounter/service');
 const ticketHandler = require('../handlers/tickets');
 const premiumSweep = require('../premium/sweep');
@@ -38,11 +37,6 @@ module.exports = {
     polls.sweep(client).catch(() => {});
     const pollTimer = setInterval(() => polls.sweep(client).catch(() => {}), 30000);
     pollTimer.unref?.();
-
-    // Social media sweep. check followed creators every 3 minutes.
-    const socialTimer = setInterval(() => social.sweep(client).catch(() => {}), 180000);
-    socialTimer.unref?.();
-    setTimeout(() => social.sweep(client).catch(() => {}), 15000);
 
     // Timed-mute expiry sweep: lift mutes whose duration has elapsed, every 30s.
     muteService.sweep(client).catch(() => {});

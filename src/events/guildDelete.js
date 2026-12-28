@@ -11,7 +11,7 @@ module.exports = {
     // GuildDelete also fires on a brief outage; skip those so we don't wipe live data.
     if (guild.unavailable) return;
 
-    const stores = [client.store, client.levels, client.activity, client.altdetect, client.polls, client.social, client.autoroles, client.reactionroles, client.autoresponses, client.applications, client.memberCounters, client.automod, client.worklog, client.honeypot];
+    const stores = [client.store, client.levels, client.activity, client.altdetect, client.polls, client.autoroles, client.reactionroles, client.autoresponses, client.applications, client.memberCounters, client.automod, client.worklog, client.honeypot];
     for (const store of stores) {
       try { store.purgeGuild(guild.id); }
       catch (e) { logger.error(`Failed to purge ${store?.constructor?.name || 'store'} for guild ${guild.id}:`, e.message); }

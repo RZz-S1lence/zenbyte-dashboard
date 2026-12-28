@@ -23,8 +23,6 @@ const { PLACEHOLDERS: GREETING_PLACEHOLDERS } = require('../greetings/config');
 const reactionRoleService = require('../reactionrole/service');
 const { MODES: RR_MODES, parseEmoji: rrParseEmoji } = require('../reactionrole/config');
 const pollService = require('../polls/service');
-const socialService = require('../social/service');
-const { providerMeta } = require('../social/providers');
 const applicationService = require('../applications/service');
 const {
   QUESTION_TYPES: APP_QUESTION_TYPES, STATUSES: APP_STATUSES, STATUS_META: APP_STATUS_META,
@@ -1025,51 +1023,6 @@ module.exports = function startDashboard(client) {
     res.json({ success: true, poll: pollSummary(poll) });
   });
 
-  // ── Social media notifications ────────────────
-  app.get('/api/guild/:id/social', requireAuth, guildGuard, (req, res) => {
-    res.json({ config: client.social.getConfig(req.params.id), providers: providerMeta() });
-  });
-
-  app.put('/api/guild/:id/social', requireAuth, guildGuard, (req, res) => {
-    const current = client.social.getConfig(req.params.id);
-    const incoming = req.body?.platforms || {};
-    for (const pid of Object.keys(current.platforms)) {
-      const s = incoming[pid];
-      if (!s) continue;
-      const pc = current.platforms[pid];
-      pc.enabled = !!s.enabled;
-      pc.channelId = s.channelId || null;
-      pc.mentionRoleId = s.mentionRoleId || null;
-      if (typeof s.template === 'string') pc.template = s.template;
-    }
-    res.json({ success: true, config: client.social.setConfig(req.params.id, current) });
-  });
-
-  app.post('/api/guild/:id/social/creator', requireAuth, guildGuard, async (req, res) => {
-    const { platform, account } = req.body || {};
-    const cfg = client.social.getConfig(req.params.id);
-    const total = Object.values(cfg.platforms).reduce((n, p) => n + (p.creators?.length || 0), 0);
-    const blk = limitBlock(req.params.id, 'socialCreators', total + 1);
-    if (blk) return res.status(blk.status).json(blk.body);
-    const result = await socialService.addCreator(client, req.params.id, platform, account);
-    if (result.error) return res.status(400).json({ error: result.error });
-    res.json({ success: true, config: client.social.getConfig(req.params.id) });
-  });
-
-  app.post('/api/guild/:id/social/creator/delete', requireAuth, guildGuard, (req, res) => {
-    const { platform, key } = req.body || {};
-    socialService.removeCreator(client, req.params.id, platform, key);
-    res.json({ success: true, config: client.social.getConfig(req.params.id) });
-  });
-
-  app.post('/api/guild/:id/social/test', requireAuth, guildGuard, async (req, res) => {
-    const guild = client.guilds.cache.get(req.params.id);
-    if (!guild) return res.status(404).json({ error: 'Guild not found' });
-    const result = await socialService.sendTest(client, guild, req.body?.platform);
-    if (result.error) return res.status(400).json({ error: result.error });
-    res.json({ success: true });
-  });
-
   // ── Transcripts ───────────────────────────────
   app.get('/api/guild/:id/transcripts', requireAuth, guildGuard, (req, res) => {
     const dir = path.join(__dirname, '..', '..', 'transcripts');
@@ -1113,16 +1066,6 @@ module.exports = function startDashboard(client) {
     if (!fs.existsSync(file)) return res.status(404).json({ error: 'Not found' });
     try { res.json(JSON.parse(fs.readFileSync(file, 'utf8'))); }
     catch { res.status(500).json({ error: 'Failed to read transcript' }); }
-  });
-
-  // ── Integrations: live Twitch credential check ──
-  // Owner only: it performs a network round-trip to Twitch and reports whether the
-  // configured Client ID / Secret actually authenticate, so the owner can confirm
-  // setup without guessing. Presence is also surfaced per-provider via /social.
-  app.get('/api/integrations/twitch', requireAuth, requireOwner, async (_req, res) => {
-    const twitch = require('../social/providers/twitch');
-    const result = await twitch.validate().catch(e => ({ ok: false, error: e.message }));
-    res.json({ configured: twitch.isConfigured(), ...result });
   });
 
   // ── Bot log files (owner only, may contain sensitive system info) ──

@@ -9,7 +9,7 @@ const INFO_ONLY = new Set([
   'worklog', 'baninfo', 'kickinfo', 'muteinfo', 'mutelist', 'warnings', 'modlist', 'loglist',
   'altcheck', 'altflags', 'verify', 'apply', 'logs'
 ]);
-const TRACKED_CATEGORIES = new Set(['Moderation', 'Config', 'Security', 'Social', 'Applications', 'Polls']);
+const TRACKED_CATEGORIES = new Set(['Moderation', 'Config', 'Security', 'Applications', 'Polls']);
 
 // One session per user and guild: { startedAt, endedAt, commands: [{ label, at }] }.
 // The last finished session is kept so its report can be rebuilt after a restart.

@@ -34,13 +34,6 @@ module.exports = {
     scopes:       ['identify', 'guilds']
   },
 
-  // Twitch live notifications (optional). Create an app at https://dev.twitch.tv/console/apps
-  // → "Register Your Application" → copy the Client ID and generate a Client Secret.
-  twitch: {
-    clientId:     process.env.TWITCH_CLIENT_ID || null,
-    clientSecret: process.env.TWITCH_CLIENT_SECRET || null
-  },
-
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,

@@ -511,12 +511,6 @@ textarea { resize: vertical; min-height: 70px; width: 100%; }
 .alt-flag-row code { font-family: var(--mono); font-size: 12px; }
 .alt-flag-row .btn { padding: 6px 12px; font-size: 12px; }
 
-/* ── SOCIAL ALERTS ─────────────────────────── */
-.soc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.soc-warn { background: rgba(254,231,92,.1); border: 1px solid rgba(254,231,92,.35); color: var(--yellow);
-  border-radius: 10px; padding: 10px 12px; font-size: 13px; margin: 10px 0; }
-.soc-warn code { font-family: var(--mono); }
-.ms-tags-static { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-height: 24px; }
 #mods-users { min-height: 96px; font-family: var(--mono); font-size: 12px; }
 .tf-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 .tf-row .tf-label { flex: 2; min-width: 160px; }

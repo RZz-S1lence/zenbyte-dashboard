@@ -25,8 +25,6 @@ const state = {
   pollConfig:   null, // current poll settings
   pollList:     [],   // polls for the selected guild
   pollOptions:  null, // draft option strings for the create form
-  socialConfig: null, // current social notification config
-  socialProviders: [], // provider metadata
   autorole:      null, // current autorole config
   reactionMenus: [],   // reaction-role panels for the selected guild
   reactionModes: [],   // available reaction-role modes
@@ -272,7 +270,6 @@ function loadPage(page) {
   if (page === 'tickets'     && state.guildId) loadTicketConfig();
   if (page === 'leveling'    && state.guildId) loadLeveling();
   if (page === 'polls'       && state.guildId) loadPolls();
-  if (page === 'social'      && state.guildId) loadSocial();
   if (page === 'autoresponses' && state.guildId) loadAutoResponses();
   if (page === 'applications' && state.guildId) loadApplications();
   if (page === 'greetings'   && state.guildId) loadGreetings();
@@ -748,7 +745,6 @@ async function selectGuild(id) {
   if (activePage === 'verification') await loadVerification();
   if (activePage === 'autorole')    await loadAutorole();
   if (activePage === 'reactionroles') await loadReactionRoles();
-  if (activePage === 'social')      await loadSocial();
   if (activePage === 'autoresponses') await loadAutoResponses();
   if (activePage === 'applications') await loadApplications();
   if (activePage === 'membercounters') await loadMemberCounters();
@@ -2051,126 +2047,6 @@ async function testGreeting(which) {
     state.greetings = res.config;
     setStatus(msg, res.tested ? 'ok' : 'err', res.tested ? tA('gr.testSent', 'Test sent to the channel.') : tA('gr.testFail', 'Could not send. Check the channel and my permissions.'));
   } catch (e) { setStatus(msg, 'err', e.message || tA('common.failed', 'Failed.')); }
-}
-
-// ── SOCIAL ALERTS ─────────────────────────────────
-async function loadSocial() {
-  hide('social-body');
-  if (!state.guildId) { show('social-no-guild'); return; }
-  hide('social-no-guild');
-  await ensureGuildData();
-  const data = await api('GET', `/api/guild/${state.guildId}/social`);
-  state.socialConfig = data.config;
-  state.socialProviders = data.providers;
-  renderSocial();
-  show('social-body');
-}
-
-function socialTotalCreators() {
-  return Object.values(state.socialConfig.platforms).reduce((n, p) => n + (p.creators?.length || 0), 0);
-}
-function socCreatorsHtml(pid) {
-  const list = state.socialConfig.platforms[pid].creators;
-  if (!list.length) return `<span class="hint">${tt('soc.noCreators', 'No creators followed yet.')}</span>`;
-  return list.map(c => `<span class="ms-tag">${esc(c.name)}<button class="ms-tag-x" onclick="socialRemove('${pid}','${esc(c.key)}')">${svg('x')}</button></span>`).join('');
-}
-
-function renderSocial() {
-  const cards = state.socialProviders.map(p => {
-    const pc = state.socialConfig.platforms[p.id];
-    const warn = p.needsAuth && !p.configured
-      ? `<div class="soc-warn">${svg('warn')} ${tx('soc.warn', "{p} alerts aren't available yet. The bot owner needs to enable {p} integration before these notifications can be used.", { vars: { p: esc(p.label) } })}</div>`
-      : '';
-    return `<div class="card">
-      <div class="soc-head">
-        <h3>${p.emoji} ${esc(p.label)} <span class="hint">· ${p.kind === 'live' ? tt('soc.live', 'goes live') : tt('soc.posts', 'new posts')}</span></h3>
-        <label class="sec-switch"><input type="checkbox" id="soc-${p.id}-enabled" ${chk(pc.enabled)}><span>${tt('common.enabled', 'Enabled')}</span></label>
-      </div>
-      ${warn}
-      <div class="card-grid">
-        <div class="form-row"><label>${tt('soc.channel', 'Notification Channel')}</label><select id="soc-${p.id}-channel"></select></div>
-        <div class="form-row"><label>${tt('soc.role', 'Mention Role (optional)')}</label><select id="soc-${p.id}-role"></select></div>
-      </div>
-      <div class="form-row"><label>${tt('common.message', 'Message')}</label>
-        <textarea id="soc-${p.id}-template" rows="2">${esc(pc.template)}</textarea>
-        <span class="hint">${tt('common.placeholders', 'Placeholders:')} {name} {title} {url} {platform}</span></div>
-      <div class="form-row"><label>${tt('soc.creators', 'Creators')}</label>
-        <div class="ms-tags-static" id="soc-${p.id}-creators">${socCreatorsHtml(p.id)}</div>
-        <div class="btn-row" style="margin-top:10px">
-          <input type="text" id="soc-${p.id}-add" placeholder="${esc(p.example)}" style="flex:1;min-width:200px">
-          <button class="btn btn-secondary" onclick="socialAdd('${p.id}')">${tt('common.add', 'Add')}</button>
-          <button class="btn btn-secondary" onclick="socialTest('${p.id}')">${tt('soc.test', 'Send test')}</button>
-        </div>
-        <span class="hint" id="soc-${p.id}-msg"></span>
-      </div>
-    </div>`;
-  }).join('');
-
-  const total = socialTotalCreators();
-  const gate = premiumGate('socialCreators', total);
-  const header = `<div class="card" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <span>${tx('soc.following', '', { n: total })}</span> ${gate.hint}
-    </div>`;
-
-  document.getElementById('social-body').innerHTML = header + cards + `
-    <div class="save-bar"><button class="btn btn-primary" onclick="saveSocial()">${tt('common.saveSettings', 'Save Settings')}</button>
-      <span id="social-save-msg" class="save-status"></span></div>`;
-
-  for (const p of state.socialProviders) {
-    const pc = state.socialConfig.platforms[p.id];
-    fillSelect(`soc-${p.id}-channel`, state.guildData.textChannels, pc.channelId, n => `#${n.name}`);
-    fillSelect(`soc-${p.id}-role`, state.guildData.roles, pc.mentionRoleId, n => `@${n.name}`);
-  }
-}
-
-async function saveSocial() {
-  const platforms = {};
-  for (const p of state.socialProviders) {
-    platforms[p.id] = {
-      enabled: boolv(`soc-${p.id}-enabled`),
-      channelId: document.getElementById(`soc-${p.id}-channel`).value || null,
-      mentionRoleId: document.getElementById(`soc-${p.id}-role`).value || null,
-      template: document.getElementById(`soc-${p.id}-template`).value
-    };
-  }
-  const msg = document.getElementById('social-save-msg');
-  try { const r = await api('PUT', `/api/guild/${state.guildId}/social`, { platforms }); state.socialConfig = r.config; setStatus(msg, 'ok', t('common.saved', 'Saved!')); }
-  catch { setStatus(msg, 'err', t('common.saveFailed', 'Failed to save.')); }
-}
-
-async function socialAdd(pid) {
-  const input = document.getElementById(`soc-${pid}-add`);
-  const account = input.value.trim();
-  const msg = document.getElementById(`soc-${pid}-msg`);
-  if (!account) return;
-  const gate = premiumGate('socialCreators', socialTotalCreators());
-  if (gate.atCap) {
-    if (!gate.isPrem) return premiumNudge('socialCreators');
-    msg.textContent = t('soc.limit', 'Limit reached ({n}).', { n: gate.cap }); return;
-  }
-  msg.textContent = t('soc.adding', 'Adding…');
-  try {
-    const r = await api('POST', `/api/guild/${state.guildId}/social/creator`, { platform: pid, account });
-    state.socialConfig = r.config;
-    input.value = '';
-    document.getElementById(`soc-${pid}-creators`).innerHTML = socCreatorsHtml(pid);
-    msg.textContent = '';
-  } catch (e) { msg.innerHTML = svg('x') + ' ' + esc(e.message); }
-}
-
-async function socialRemove(pid, key) {
-  try {
-    const r = await api('POST', `/api/guild/${state.guildId}/social/creator/delete`, { platform: pid, key });
-    state.socialConfig = r.config;
-    document.getElementById(`soc-${pid}-creators`).innerHTML = socCreatorsHtml(pid);
-  } catch {}
-}
-
-async function socialTest(pid) {
-  const msg = document.getElementById(`soc-${pid}-msg`);
-  msg.textContent = t('soc.sending', 'Sending…');
-  try { await api('POST', `/api/guild/${state.guildId}/social/test`, { platform: pid }); msg.innerHTML = svg('check') + ' ' + t('soc.sent', 'Test sent.'); setTimeout(() => msg.textContent = '', 3000); }
-  catch (e) { msg.innerHTML = svg('x') + ' ' + esc(e.message); }
 }
 
 // ── POLLS ─────────────────────────────────────────
@@ -4592,7 +4468,7 @@ function renderPremium() {
     body.innerHTML = premiumProfileCard(p) + `
       <div class="premium-card premium-free">
         <div class="premium-status"><span class="sdot" style="background:var(--muted)"></span> ${t('pr.freePlan', "You're on the <strong>Free</strong> plan.")}</div>
-        <p class="muted">${t('pr.upgrade', 'Upgrade to raise limits across polls, reaction roles, autoroles, social alerts, leveling rewards, member counters and applications — and unlock more across every server you manage.')}</p>
+        <p class="muted">${t('pr.upgrade', 'Upgrade to raise limits across polls, reaction roles, autoroles, leveling rewards, member counters and applications — and unlock more across every server you manage.')}</p>
         <div class="premium-plans">
           ${planCard('Pro', (pr.pro ? pr.pro.monthly : '€4.99') + t('pr.perMonth', '/mo'), t('pr.slot1', '1 server slot'), bl.pro || p.upgradeUrl)}
           ${planCard('Max', (pr.max ? pr.max.monthly : '€9.99') + t('pr.perMonth', '/mo'), t('pr.slot3', '3 server slots'), bl.max || p.upgradeUrl)}

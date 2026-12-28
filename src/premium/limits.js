@@ -7,7 +7,6 @@ const LIMITS = {
   reactionPanels:       { free: 2,  premium: 15, label: 'reaction-role panels',           unit: 'panels' },
   reactionMappings:     { free: 5,  premium: 20, label: 'roles per reaction-role panel',  unit: 'roles' },
   autoroleRoles:        { free: 2,  premium: 10, label: 'autorole roles',                 unit: 'roles' },
-  socialCreators:       { free: 2,  premium: 25, label: 'social alert creators',          unit: 'creators' },
   levelingRewards:      { free: 10, premium: 25, label: 'leveling role rewards',          unit: 'rewards' },
   memberCounters:       { free: 3,  premium: 10, label: 'member counters',                unit: 'counters' },
   applicationForms:     { free: 2,  premium: 10, label: 'application forms',              unit: 'forms' },

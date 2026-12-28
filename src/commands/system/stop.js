@@ -11,7 +11,7 @@ module.exports = {
 
   async execute(interaction, client) {
     await interaction.reply({ embeds: [embeds.info('⛔ **Shutting down. Goodbye!**')] });
-    client.levels.flush(); client.activity.flush(); client.altdetect.flush(); client.polls.flush(); client.social.flush();
+    client.levels.flush(); client.activity.flush(); client.altdetect.flush(); client.polls.flush();
     await new Promise(r => setTimeout(r, 500));
     logger.warn(`Shutdown triggered by ${interaction.user.tag}.`);
     process.exit(0);

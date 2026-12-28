@@ -16,7 +16,7 @@ module.exports = {
 
   async execute(interaction, client) {
     await interaction.reply({ embeds: [embeds.info('🔄 **Restarting bot...**')] });
-    client.levels.flush(); client.activity.flush(); client.altdetect.flush(); client.polls.flush(); client.social.flush();
+    client.levels.flush(); client.activity.flush(); client.altdetect.flush(); client.polls.flush();
 
     fs.writeFileSync(
       path.join(ROOT, 'restart-data.json'),
