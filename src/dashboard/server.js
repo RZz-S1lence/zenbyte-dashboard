@@ -17,6 +17,7 @@ const { PROTECTIONS, PUNISHMENTS, mergeConfig } = require('../security/protectio
 const { CURVES, ANNOUNCE_MODES } = require('../leveling/config');
 const { SIGNALS: ALT_SIGNALS, SENSITIVITY_PRESETS, ACTIONS: ALT_ACTIONS } = require('../altdetect/config');
 const verificationHandler = require('../handlers/verification');
+const honeypot = require('../honeypot/service');
 const greetingsService = require('../greetings/service');
 const { PLACEHOLDERS: GREETING_PLACEHOLDERS } = require('../greetings/config');
 const reactionRoleService = require('../reactionrole/service');
@@ -762,6 +763,49 @@ module.exports = function startDashboard(client) {
       retentionDays: logHistory.RETENTION_DAYS,
       types: [...LOG_TYPES.map(t => ({ key: t.key, label: t.label, group: t.group })), { key: 'automod', label: 'AutoMod', group: 'AutoMod' }, { key: 'honeypot', label: 'Honeypot', group: 'AutoMod' }]
     });
+  });
+
+  // ── Honeypot ──────────────────────────────────
+  const HONEYPOT_DEFAULTS = { enabled: false, channelId: null, action: 'kick', lang: 'de', logChannelId: null, caught: 0 };
+  const honeypotState = guild => {
+    const { messageId, ...config } = { ...HONEYPOT_DEFAULTS, ...client.honeypot.get(guild.id) };
+    return config;
+  };
+
+  app.get('/api/guild/:id/honeypot', requireAuth, guildGuard, (req, res) => {
+    const guild = client.guilds.cache.get(req.params.id);
+    if (!guild) return res.status(404).json({ error: 'Guild not found' });
+    const previews = {};
+    for (const lang of ['de', 'en']) for (const action of ['kick', 'ban'])
+      previews[`${lang}-${action}`] = honeypot.buildWarning(guild, { action, lang }).embeds[0];
+    res.json({ config: honeypotState(guild), previews });
+  });
+
+  app.put('/api/guild/:id/honeypot', requireAuth, guildGuard, async (req, res) => {
+    const guild = client.guilds.cache.get(req.params.id);
+    if (!guild) return res.status(404).json({ error: 'Guild not found' });
+    const b = req.body || {};
+    const action = b.action === 'ban' ? 'ban' : 'kick';
+    const lang = b.lang === 'en' ? 'en' : 'de';
+    // Only accept channels of this server.
+    const own = id => (id && guild.channels.cache.get(String(id))) || null;
+    const logChannelId = own(b.logChannelId)?.id || null;
+
+    try {
+      if (!b.enabled) {
+        if (client.honeypot.get(guild.id)?.enabled) await honeypot.disable(client, guild);
+        client.honeypot.set(guild.id, { action, lang, logChannelId });
+        return res.json({ success: true, config: honeypotState(guild), notes: [] });
+      }
+      const channel = own(b.channelId);
+      if (b.channelId && !channel) return res.json({ success: false, code: 'gone' });
+      const result = await honeypot.setup(client, guild, { channel, action, lang, logChannelId });
+      if (result.error) return res.json({ success: false, code: result.error, vars: result.vars || {} });
+      res.json({ success: true, config: honeypotState(guild), notes: result.notes });
+    } catch (e) {
+      logger.error('Honeypot save failed:', e);
+      res.status(500).json({ error: 'Failed to save.' });
+    }
   });
 
   // ── AutoMod ───────────────────────────────────

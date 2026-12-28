@@ -1,9 +1,21 @@
 const { SlashCommandBuilder, PermissionFlagsBits: P, ChannelType } = require('discord.js');
 const embeds = require('../../utils/embeds');
-const logger = require('../../utils/logger');
 const honeypot = require('../../honeypot/service');
 
 const ACTIONS = { kick: 'Kick', ban: 'Ban' };
+const PICK_OTHER = 'Pick another one or leave `channel` empty and I create one.';
+const ERRORS = {
+  missingPerms:     v => `I am missing these permissions: **${v.perms}**.`,
+  missingInChannel: v => `I am missing these permissions in #${v.channel}: **${v.perms}**.`,
+  notText:          () => 'Please pick a normal text channel.',
+  reserved:         () => `That channel is used for something else. ${PICK_OTHER}`,
+  inUse:            v => `Members have written in #${v.channel} recently, so they could get removed by accident. ${PICK_OTHER}`,
+  failed:           () => 'I could not set up the channel. Check my permissions and try again.'
+};
+const NOTES = {
+  notPublic: '⚠️ Not everyone can see and write in that channel. The trap only works on people who can.',
+  lowRole:   '⚠️ My role is almost at the bottom. Move it up in the server settings, I can only remove members below it.'
+};
 
 module.exports = {
   category: 'Security',
@@ -52,44 +64,18 @@ module.exports = {
     }
 
     // ── setup ──
-    const me = guild.members.me;
-    let channel = options.getChannel('channel') || (cfg?.enabled ? guild.channels.cache.get(cfg.channelId) : null);
-    const missing = [P.BanMembers, ...(channel ? [] : [P.ManageChannels])].filter(f => !me.permissions.has(f)).map(honeypot.permName);
-    if (missing.length) return fail(`I am missing these permissions: **${missing.join(', ')}**.`);
-
-    if (channel) {
-      if (channel.type !== ChannelType.GuildText) return fail('Please pick a normal text channel.');
-      if ([guild.systemChannelId, guild.rulesChannelId, guild.publicUpdatesChannelId].includes(channel.id) || client.store.isTicketChannel(guild.id, channel.id))
-        return fail('That channel is used for something else. Pick another one or leave `channel` empty and I create one.');
-      const gaps = honeypot.missingIn(channel);
-      if (gaps.length) return fail(`I am missing these permissions in ${channel}: **${gaps.join(', ')}**.`);
-      if (channel.id !== cfg?.channelId && await honeypot.isInUse(channel))
-        return fail(`Members have written in ${channel} recently, so they could get removed by accident. Pick an empty channel or leave \`channel\` empty and I create one.`);
-    }
-
+    const channel = options.getChannel('channel') || (cfg?.enabled ? guild.channels.cache.get(cfg.channelId) : null) || null;
     const locale = interaction.locale || guild.preferredLocale || '';
-    const settings = {
-      action: options.getString('action') || cfg?.action || 'kick',
+    const action = options.getString('action') || cfg?.action || 'kick';
+    const result = await honeypot.setup(client, guild, {
+      channel, action,
       lang: options.getString('language') || cfg?.lang || (locale.startsWith('de') ? 'de' : 'en'),
       logChannelId: options.getChannel('logs')?.id || cfg?.logChannelId || null
-    };
+    });
+    if (result.error) return fail(ERRORS[result.error](result.vars || {}));
 
-    let created = null;
-    try {
-      if (!channel) channel = created = await honeypot.createChannel(guild);
-      await honeypot.enable(client, guild, channel, settings);
-    } catch (e) {
-      logger.warn(`Honeypot setup failed in ${guild.id}: ${e.message}`);
-      if (created) await created.delete('Honeypot setup failed').catch(() => {});
-      return fail('I could not set up the channel. Check my permissions and try again.');
-    }
-
-    const notes = ['Staff, admins and bots are ignored.'];
-    if (!channel.permissionsFor(guild.roles.everyone)?.has([P.ViewChannel, P.SendMessages]))
-      notes.push(`⚠️ Not everyone can see and write in ${channel}. The trap only works on people who can.`);
-    if (me.roles.highest.position <= 1)
-      notes.push('⚠️ My role is almost at the bottom. Move it up in the server settings, I can only remove members below it.');
+    const lines = ['Staff, admins and bots are ignored.', ...result.notes.map(n => NOTES[n])];
     return interaction.editReply({ embeds: [embeds.success(
-      `Honeypot is active in ${channel}. Whoever writes there gets a **${ACTIONS[settings.action].toLowerCase()}**.\n\n${notes.join('\n')}`)] });
+      `Honeypot is active in ${result.channel}. Whoever writes there gets a **${ACTIONS[action].toLowerCase()}**.\n\n${lines.join('\n')}`)] });
   }
 };

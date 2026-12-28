@@ -283,6 +283,7 @@ function loadPage(page) {
   if (page === 'moderators'  && state.guildId) loadModerators();
   if (page === 'security'    && state.guildId) loadSecurityConfig();
   if (page === 'automod'     && state.guildId) loadAutoMod();
+  if (page === 'honeypot'    && state.guildId) loadHoneypot();
   if (page === 'verification' && state.guildId) loadVerification();
   if (page === 'altdetect'   && state.guildId) loadAltDetect();
   if (page === 'transcripts' && state.guildId) loadTranscripts();
@@ -742,6 +743,7 @@ async function selectGuild(id) {
   if (activePage === 'moderators')  await loadModerators();
   if (activePage === 'security')    await loadSecurityConfig();
   if (activePage === 'automod')     await loadAutoMod();
+  if (activePage === 'honeypot')    await loadHoneypot();
   if (activePage === 'loghistory')  await loadLogHistory();
   if (activePage === 'verification') await loadVerification();
   if (activePage === 'autorole')    await loadAutorole();
@@ -1777,6 +1779,116 @@ async function saveAutoMod() {
     setStatus(msg, 'ok', tA('common.saved', 'Saved!'));
     renderAutoMod();
   } catch (e) { setStatus(msg, 'err', e.message || tA('common.saveFailed', 'Failed to save.')); }
+}
+
+// ── HONEYPOT ──────────────────────────────────────
+const HP_ERROR_EN = {
+  missingPerms: 'ZenByte is missing these permissions: {perms}',
+  missingInChannel: 'ZenByte is missing these permissions in #{channel}: {perms}',
+  notText: 'Please pick a normal text channel.',
+  reserved: 'That channel is used for something else. Pick another one.',
+  inUse: 'Members have written in #{channel} recently and could get removed by accident. Pick an empty channel.',
+  gone: 'That channel no longer exists. Reload the page.',
+  failed: 'The channel could not be set up. Check the permissions of ZenByte.'
+};
+const HP_NOTE_EN = {
+  notPublic: 'Not everyone can see and write in this channel. The trap only works on people who can.',
+  lowRole: 'The ZenByte role is almost at the bottom. Move it up in the server settings, otherwise it cannot remove members.'
+};
+
+async function loadHoneypot() {
+  hide('honeypot-body'); hide('honeypot-save-bar');
+  if (!state.guildId) { show('honeypot-no-guild'); return; }
+  hide('honeypot-no-guild');
+  const [data] = await Promise.all([api('GET', `/api/guild/${state.guildId}/honeypot`), ensureGuildData()]);
+  state.honeypot = data;
+  renderHoneypot();
+  show('honeypot-body'); show('honeypot-save-bar');
+}
+
+// First option of a channel select, instead of the generic "None".
+function hpFirstOption(id, key, en) {
+  const o = document.getElementById(id).options[0];
+  o.dataset.i18n = key; o.dataset.en = en;
+  o.textContent = t(key, en);
+}
+
+function renderHoneypot(notes = []) {
+  const c = state.honeypot.config;
+  const sel = (a, b) => (a === b ? 'selected' : '');
+  document.getElementById('honeypot-body').innerHTML = `
+    ${notes.map(n => `<div class="card" style="border-color:var(--red)">${tt('hp.note.' + n, HP_NOTE_EN[n])}</div>`).join('')}
+    <div class="card">
+      <label class="sec-switch sec-master"><input type="checkbox" id="hp-enabled" ${c.enabled ? 'checked' : ''}>
+        <span>${tx('hp.enable', '<strong>Enable honeypot</strong>. Posts the warning and arms the trap when you save.')}</span></label>
+      <p class="hint" style="margin-top:8px">${tx('hp.caught', 'Caught so far: <strong>{n}</strong>', { vars: { n: c.caught } })}</p>
+    </div>
+    <div class="card">
+      <h3>${tt('hp.settings', 'Settings')}</h3>
+      <div class="card-grid">
+        <div class="form-row"><label>${tt('hp.channel', 'Trap channel')}</label><select id="hp-channel"></select>
+          <span class="hint">${tt('hp.channelHint', 'Use an empty channel that everyone can see. Channels members recently wrote in are rejected.')}</span></div>
+        <div class="form-row"><label>${tt('hp.action', 'What happens')}</label><select id="hp-action">
+          <option value="kick" data-i18n="hp.kick" data-en="Kick (can rejoin)" ${sel(c.action, 'kick')}>${t('hp.kick', 'Kick (can rejoin)')}</option>
+          <option value="ban" data-i18n="hp.ban" data-en="Ban (permanent)" ${sel(c.action, 'ban')}>${t('hp.ban', 'Ban (permanent)')}</option></select>
+          <span class="hint">${tt('hp.actionHint', 'Messages of the last hour are deleted in both cases.')}</span></div>
+        <div class="form-row"><label>${tt('hp.lang', 'Language of the warning')}</label><select id="hp-lang">
+          <option value="de" ${sel(c.lang, 'de')}>Deutsch</option><option value="en" ${sel(c.lang, 'en')}>English</option></select></div>
+        <div class="form-row"><label>${tt('hp.logs', 'Log channel')}</label><select id="hp-logs"></select>
+          <span class="hint">${tt('hp.logsHint', 'Shows who was caught and what they wrote.')}</span></div>
+      </div>
+      <p class="hint">${tt('hp.staff', 'Admins, moderators and bots are ignored.')}</p>
+    </div>
+    <div class="card">
+      <h3>${tt('hp.preview', 'Preview of the warning')}</h3>
+      <div class="arsp-preview" id="hp-preview"></div>
+    </div>`;
+  fillSelect('hp-channel', state.guildData.textChannels, c.channelId, n => `#${n.name}`);
+  hpFirstOption('hp-channel', 'hp.create', 'Create a new channel (#honeypot)');
+  fillSelect('hp-logs', state.guildData.textChannels, c.logChannelId, n => `#${n.name}`);
+  hpFirstOption('hp-logs', 'hp.logsDefault', 'Same as AutoMod or kick log');
+  document.getElementById('hp-action').onchange = document.getElementById('hp-lang').onchange = renderHoneypotPreview;
+  renderHoneypotPreview();
+}
+
+function renderHoneypotPreview() {
+  const v = id => document.getElementById(id).value;
+  const e = state.honeypot.previews[`${v('hp-lang')}-${v('hp-action')}`];
+  const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  const [head, ...rest] = e.description.split('\n');
+  document.getElementById('hp-preview').innerHTML = `
+    <div class="arsp-pv-embed" style="border-left-color:var(--red);color:#dbdee1;font-size:14px;line-height:1.45">
+      <div style="font-size:12px;font-weight:600">${esc(e.author.name)}</div>
+      <div style="font-size:22px;font-weight:800;color:#fff;margin:8px 0 4px">${esc(head.replace(/^# /, ''))}</div>
+      <div>${md(rest.join('\n'))}</div>
+      ${e.fields.map(f => `<div style="margin-top:10px"><strong style="color:#fff">${esc(f.name)}</strong><br>${md(f.value)}</div>`).join('')}
+      <div style="font-size:11px;margin-top:10px;opacity:.8">${esc(e.footer.text)}</div>
+    </div>`;
+}
+
+let _hpSaving = false;
+async function saveHoneypot() {
+  if (!state.guildId || _hpSaving) return; // a second click would create a second channel
+  _hpSaving = true;
+  const guildId = state.guildId;
+  const btn = document.getElementById('honeypot-save');
+  const msg = document.getElementById('honeypot-save-msg');
+  const v = id => document.getElementById(id).value || null;
+  btn.disabled = true;
+  try {
+    const res = await api('PUT', `/api/guild/${guildId}/honeypot`, {
+      enabled: boolv('hp-enabled'), channelId: v('hp-channel'), action: v('hp-action'), lang: v('hp-lang'), logChannelId: v('hp-logs')
+    });
+    if (state.guildId !== guildId) return;
+    if (!res.success) return setStatus(msg, 'err', t(`hp.err.${res.code}`, HP_ERROR_EN[res.code], res.vars));
+    state.honeypot.config = res.config;
+    state.guildData = null; // the bot may have just created the channel
+    await ensureGuildData();
+    renderHoneypot(res.notes);
+    setStatus(msg, 'ok', t('common.saved', 'Saved!'));
+  } catch (e) {
+    setStatus(msg, 'err', e.message || t('common.saveFailed', 'Failed to save.'));
+  } finally { _hpSaving = false; btn.disabled = false; }
 }
 
 // ── VERIFICATION ──────────────────────────────────

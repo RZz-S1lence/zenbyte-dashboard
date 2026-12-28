@@ -124,6 +124,42 @@ async function disable(client, guild) {
   await removeWarning(guild, old);
 }
 
+// Checks everything and turns the honeypot on (or changes it). Shared by /honeypot and the dashboard.
+// channel = null creates a new one. Returns { error, vars } or { channel, notes }.
+async function setup(client, guild, { channel, action, lang, logChannelId }) {
+  const me = guild.members.me;
+  const cfg = client.honeypot.get(guild.id);
+  const missing = [P.BanMembers, ...(channel ? [] : [P.ManageChannels])].filter(f => !me.permissions.has(f)).map(permName);
+  if (missing.length) return { error: 'missingPerms', vars: { perms: missing.join(', ') } };
+
+  if (channel) {
+    if (channel.type !== ChannelType.GuildText) return { error: 'notText' };
+    if ([guild.systemChannelId, guild.rulesChannelId, guild.publicUpdatesChannelId].includes(channel.id) || client.store.isTicketChannel(guild.id, channel.id))
+      return { error: 'reserved' };
+    const gaps = missingIn(channel);
+    if (gaps.length) return { error: 'missingInChannel', vars: { channel: channel.name, perms: gaps.join(', ') } };
+  }
+
+  let created = null;
+  try {
+    const same = channel && cfg?.enabled && cfg.channelId === channel.id;
+    if (channel && !same && await isInUse(channel)) return { error: 'inUse', vars: { channel: channel.name } };
+    if (!channel) channel = created = await createChannel(guild);
+    // Only the log channel changed: keep the warning that is already there.
+    if (same && cfg.messageId && cfg.action === action && cfg.lang === lang) client.honeypot.set(guild.id, { logChannelId });
+    else await enable(client, guild, channel, { action, lang, logChannelId });
+  } catch (e) {
+    logger.warn(`Honeypot setup failed in ${guild.id}: ${e.message}`);
+    if (created) await created.delete('Honeypot setup failed').catch(() => {});
+    return { error: 'failed' };
+  }
+
+  const notes = [];
+  if (!channel.permissionsFor(guild.roles.everyone)?.has([P.ViewChannel, P.SendMessages])) notes.push('notPublic');
+  if (me.roles.highest.position <= 1) notes.push('lowRole');
+  return { channel, notes };
+}
+
 // The trap must never be active without its warning: post it again when it was deleted,
 // and switch the honeypot off if that is not possible.
 function onMessagesDeleted(client, guildId, ids) {
@@ -231,4 +267,4 @@ async function onMessage(client, message) {
   }
 }
 
-module.exports = { covers, createChannel, missingIn, isInUse, enable, disable, onMessage, onMessagesDeleted, onChannelDeleted, buildWarning, permName };
+module.exports = { covers, setup, disable, onMessage, onMessagesDeleted, onChannelDeleted, buildWarning };
